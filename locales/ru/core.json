@@ -1,0 +1,115 @@
+{
+  "scheme.chain": "Цепочка посредников",
+  "scheme.cycle": "Кольцо",
+  "scheme.split": "Веер и сборка",
+  "scheme.collector": "Счёт-сборщик",
+  "scheme.night": "Ночная серия",
+  "scheme.struct": "Суммы под порогом",
+  "scheme.travel": "Невозможная поездка",
+
+  "level.low": "Низкий риск",
+  "level.medium": "Средний риск",
+  "level.high": "Высокий риск",
+
+  "role.source": "Источник, возможно пострадавший",
+  "role.middle": "Посредник",
+  "role.splitter": "Раздаёт",
+  "role.collector": "Собирает",
+  "role.sender": "Отправитель",
+  "role.receiver": "Получатель",
+  "role.cashout": "Вывод",
+
+  "reason.chain.count": {
+    "one": "{n} перевод подряд за {span:duration}",
+    "few": "{n} перевода подряд за {span:duration}",
+    "many": "{n} переводов подряд за {span:duration}"
+  },
+  "reason.forward": "Счёт {account} переслал {share}% денег через {span:duration}",
+  "reason.young": {
+    "one": "Счета посредников открыты недавно: возраст до {n} дня",
+    "few": "Счета посредников открыты недавно: возраст до {n} дней",
+    "many": "Счета посредников открыты недавно: возраст до {n} дней"
+  },
+  "reason.cycle.count": {
+    "one": "{n} перевод по кругу за {span:duration}",
+    "few": "{n} перевода по кругу за {span:duration}",
+    "many": "{n} переводов по кругу за {span:duration}"
+  },
+  "reason.cycle.returned": "На счёт {account} вернулось {share}% первой суммы",
+  "reason.split.out": {
+    "one": "Счёт {account} раздал {share}% денег на {n} счёт за {span:duration}",
+    "few": "Счёт {account} раздал {share}% денег на {n} счёта за {span:duration}",
+    "many": "Счёт {account} раздал {share}% денег на {n} счетов за {span:duration}"
+  },
+  "reason.split.gather": "Деньги снова собрались на счёте {account}: {amount:money}",
+  "reason.collector.in": {
+    "one": "{n} отправитель перевёл {amount:money} за {span:duration}",
+    "few": "{n} отправителя перевели {amount:money} за {span:duration}",
+    "many": "{n} отправителей перевели {amount:money} за {span:duration}"
+  },
+  "reason.collector.out": "Затем со счёта {account} ушло {share}% собранного за {span:duration}",
+  "reason.struct.count": {
+    "one": "{n} перевод одному получателю за {span:duration}",
+    "few": "{n} перевода одному получателю за {span:duration}",
+    "many": "{n} переводов одному получателю за {span:duration}"
+  },
+  "reason.struct.gap": "Каждая сумма ниже порога не больше чем на {share}%",
+  "reason.struct.top": "Самый крупный перевод {amount:money}, порог {limit:money}",
+  "reason.night.count": {
+    "one": "Ночью деньги получил {n} счёт за {span:duration}",
+    "few": "Ночью деньги получили {n} разных счёта за {span:duration}",
+    "many": "Ночью деньги получили {n} разных счетов за {span:duration}"
+  },
+  "reason.night.start": "Первый перевод: {start:date}, {start:%H:%M}",
+  "reason.night.total": "Всего отправлено {amount:money}",
+  "reason.travel.move": "{before:city} и {after:city}: {km} км между операциями, прошло {span:duration}",
+  "reason.travel.amount": "Сумма {amount:money}, обычно около {usual:money}",
+
+  "reason.amount": "Сумма {amount:money}, обычно этот счёт отправляет около {usual:money}",
+  "reason.new_receiver": "Счёт {sender} впервые в этом файле переводит деньги на счёт {receiver}",
+  "reason.night_hour": "Ночное время операции: {start:%H:%M}",
+  "reason.young_sender": {
+    "one": "Счёт отправителя открыт недавно: {n} день назад",
+    "few": "Счёт отправителя открыт недавно: {n} дня назад",
+    "many": "Счёт отправителя открыт недавно: {n} дней назад"
+  },
+  "reason.many_cases": {
+    "one": "Операция входит в {n} схему",
+    "few": "Операция входит сразу в {n} схемы",
+    "many": "Операция входит сразу в {n} схем"
+  },
+  "reason.victim": "Деньги ушли отсюда в схему ({amount:money}), владелец может быть пострадавшим",
+  "reason.none": "Признаков риска не найдено",
+
+  "innocent.chain": "Перевод между своими счетами или срочный расчёт через знакомых.",
+  "innocent.cycle": "Возврат долга или расчёты между родственниками и партнёрами.",
+  "innocent.split": "Общая покупка: деньги раздали участникам, а они оплатили одному продавцу.",
+  "innocent.collector": "Сбор на подарок или поездку, после которого оплатили общую покупку.",
+  "innocent.struct": "Оплата частями или лимит банка на один перевод.",
+  "innocent.night": "Ночная смена, поездка в другой часовой пояс или срочная помощь близким.",
+  "innocent.travel": "Город определился неверно или картой пользуется родственник в другом городе.",
+
+  "error.file_unreadable": "Не удалось прочитать файл. Проверьте, что это CSV с нужными колонками.",
+
+  "format.minutes": "{minutes} мин",
+  "format.hours": "{hours} ч",
+  "format.hours_minutes": "{hours} ч {minutes} мин",
+  "format.date": "{day} {month}",
+
+  "month.1": "января",
+  "month.2": "февраля",
+  "month.3": "марта",
+  "month.4": "апреля",
+  "month.5": "мая",
+  "month.6": "июня",
+  "month.7": "июля",
+  "month.8": "августа",
+  "month.9": "сентября",
+  "month.10": "октября",
+  "month.11": "ноября",
+  "month.12": "декабря",
+
+  "city.Актобе": "Актобе",
+  "city.Караганда": "Караганда",
+  "city.Уральск": "Уральск"
+}
