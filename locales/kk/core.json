@@ -1,0 +1,49 @@
+{
+  "scheme.chain": "Делдалдар тізбегі",
+  "scheme.cycle": "Тұйық шеңбер",
+  "scheme.split": "Тарату және жинау",
+  "scheme.collector": "Жинаушы шот",
+  "scheme.night": "Түнгі серия",
+  "scheme.struct": "Шектен сәл төмен сомалар",
+  "scheme.travel": "Мүмкін емес сапар",
+
+  "level.low": "Төмен тәуекел",
+  "level.medium": "Орташа тәуекел",
+  "level.high": "Жоғары тәуекел",
+
+  "role.source": "Ақша көзі",
+  "role.middle": "Делдал",
+  "role.splitter": "Таратушы",
+  "role.collector": "Жинаушы",
+  "role.sender": "Жіберуші",
+  "role.receiver": "Алушы",
+  "role.cashout": "Ақшаны шығару",
+
+  "reason.chain.count": "{span:duration} ішінде қатарынан {n} аударым",
+  "reason.chain.first": "Алғашқы аударым: {amount:money}, {day:date}, {city:city}",
+  "innocent.chain": "Өз шоттары арасындағы аударым немесе таныстар арқылы шұғыл есеп айырысу.",
+
+  "error.file_unreadable": "Файлды оқу мүмкін болмады. Оның қажетті бағандары бар CSV екенін тексеріңіз.",
+
+  "format.minutes": "{minutes} мин",
+  "format.hours": "{hours} сағ",
+  "format.hours_minutes": "{hours} сағ {minutes} мин",
+  "format.date": "{day} {month}",
+
+  "month.1": "қаңтар",
+  "month.2": "ақпан",
+  "month.3": "наурыз",
+  "month.4": "сәуір",
+  "month.5": "мамыр",
+  "month.6": "маусым",
+  "month.7": "шілде",
+  "month.8": "тамыз",
+  "month.9": "қыркүйек",
+  "month.10": "қазан",
+  "month.11": "қараша",
+  "month.12": "желтоқсан",
+
+  "city.Актобе": "Ақтөбе",
+  "city.Караганда": "Қарағанды",
+  "city.Уральск": "Орал"
+}

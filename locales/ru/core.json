@@ -1,0 +1,53 @@
+{
+  "scheme.chain": "Цепочка посредников",
+  "scheme.cycle": "Кольцо",
+  "scheme.split": "Веер и сборка",
+  "scheme.collector": "Счёт-сборщик",
+  "scheme.night": "Ночная серия",
+  "scheme.struct": "Суммы под порогом",
+  "scheme.travel": "Невозможная поездка",
+
+  "level.low": "Низкий риск",
+  "level.medium": "Средний риск",
+  "level.high": "Высокий риск",
+
+  "role.source": "Источник",
+  "role.middle": "Посредник",
+  "role.splitter": "Раздаёт",
+  "role.collector": "Собирает",
+  "role.sender": "Отправитель",
+  "role.receiver": "Получатель",
+  "role.cashout": "Вывод",
+
+  "reason.chain.count": {
+    "one": "{n} перевод подряд за {span:duration}",
+    "few": "{n} перевода подряд за {span:duration}",
+    "many": "{n} переводов подряд за {span:duration}"
+  },
+  "reason.chain.first": "Первый перевод: {amount:money}, {day:date}, {city:city}",
+  "innocent.chain": "Перевод между своими счетами или срочный расчёт через знакомых.",
+
+  "error.file_unreadable": "Не удалось прочитать файл. Проверьте, что это CSV с нужными колонками.",
+
+  "format.minutes": "{minutes} мин",
+  "format.hours": "{hours} ч",
+  "format.hours_minutes": "{hours} ч {minutes} мин",
+  "format.date": "{day} {month}",
+
+  "month.1": "января",
+  "month.2": "февраля",
+  "month.3": "марта",
+  "month.4": "апреля",
+  "month.5": "мая",
+  "month.6": "июня",
+  "month.7": "июля",
+  "month.8": "августа",
+  "month.9": "сентября",
+  "month.10": "октября",
+  "month.11": "ноября",
+  "month.12": "декабря",
+
+  "city.Актобе": "Актобе",
+  "city.Караганда": "Караганда",
+  "city.Уральск": "Уральск"
+}

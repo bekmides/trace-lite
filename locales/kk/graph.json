@@ -1,0 +1,6 @@
+{
+  "graph.case_title": "{scheme}, {amount:money}",
+  "graph.neighbors_title": "{account} шотының байланыстары",
+  "graph.hint": "Көрсеткі ақшаның қайда кеткенін көрсетеді. Жазуы: сома мен уақыт.",
+  "graph.start_here": "Осыдан бастаңыз"
+}
