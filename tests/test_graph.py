@@ -20,6 +20,7 @@ from trace.load import load_csv
 from trace.models import LEVELS, SCHEMES, Analysis, Case, Msg
 
 ROOT = Path(__file__).resolve().parents[1]
+EXAMPLE_SCORE = 90
 # Индексы начала, ролей и рёбер относятся только к вымышленным счетам примера.
 EXAMPLES = {
     "chain": (1, "source middle middle middle cashout", [(0, 1), (1, 2), (2, 3), (3, 4)]),
@@ -49,7 +50,7 @@ def _example(scheme: str, monkeypatch: pytest.MonkeyPatch) -> Analysis:
     ])
     case = Case(1, scheme, data.transaction_id.tolist(), accounts[start],
                 dict(zip(accounts, roles.split())), [Msg("graph.hint")], Msg("graph.hint"),
-                DEFAULT.example_score, int(data.amount.iloc[0]), first)
+                EXAMPLE_SCORE, int(data.amount.iloc[0]), first)
 
     def find_cases(df: pd.DataFrame, cfg: Config) -> list[Case]:
         """Возвращает искусственное дело независимо от готовности правил."""
@@ -111,7 +112,7 @@ def test_case(scheme: str, lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
     _check_layout(scheme, case, nodes)
     _check_spacing(fig)
     labels = [ann.text for ann in fig.layout.annotations]
-    assert all(t(f"role.{role}", lang) in labels for role in case.roles.values())
+    assert all(t(f"role.{role}", lang).replace(", ", ",<br>") in labels for role in case.roles.values())
     assert any(t("graph.start_here", lang) in label for label in labels)
     assert len(fig.data) == len(case.tx_ids) + 1
     colors = dict(zip(fig.data[-1].text, fig.data[-1].marker.color))
@@ -174,7 +175,7 @@ def test_neighbors(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
     analysis = _example("split", monkeypatch)
     a, hub, b, c, d, end = analysis.cases[0].roles
     analysis.account_scores.loc[analysis.account_scores.account == d, ["risk_score", "level"]] = [
-        DEFAULT.example_score + 1, "high"]
+        EXAMPLE_SCORE + 1, "high"]
     extra = analysis.df.iloc[0].to_dict()
     extra.update(transaction_id="DEMO-R", sender_account=b, receiver_account=hub, amount=10000)
     analysis.df.loc[len(analysis.df)] = extra
