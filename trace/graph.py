@@ -23,6 +23,7 @@ _START = "#A8430A"
 _PAPER = "#FFFFFF"
 _FILLS = {"low": "#EAF2FC", "medium": "#FFE3A3", "high": _START}
 _RADIUS = 39
+_NEIGHBOR = 72  # Диаметр узла на графе соседей.
 _ROW = 148  # Диаметр узла, две строки подписи и зазор между соседними рядами.
 
 
@@ -212,16 +213,18 @@ def case_figure(
 
 
 def _neighborhood(analysis: Analysis, account: str, hops: int) -> nx.Graph:
-    """Объединяет оба направления пары и находит соседей на заданной глубине."""
+    """Находит соседей на заданной глубине, храня суммы пары по направлениям."""
     graph = nx.Graph()
     graph.add_node(account)
     df = analysis.df
     for a, b, amount in zip(df.sender_account, df.receiver_account, df.amount):
         if not graph.has_edge(a, b):
-            graph.add_edge(a, b, amount=0, count=0)
+            graph.add_edge(a, b, amount=0, flows={})
         edge = graph[a][b]
         edge["amount"] += amount
-        edge["count"] += 1
+        flow = edge["flows"].setdefault((a, b), dict(amount=0, count=0))
+        flow["amount"] += amount
+        flow["count"] += 1
     distances = nx.single_source_shortest_path_length(graph, account, cutoff=hops)
     graph = graph.subgraph(distances).copy()
     nx.set_node_attributes(graph, distances, "hop")
@@ -262,9 +265,9 @@ def _rings(graph: nx.Graph, account: str) -> Positions:
     for hop in (1, 2):
         group = sorted(a for a in graph if graph.nodes[a]["hop"] == hop)
         while group:
-            # На окружности оставляем каждому счёту 72 пикселя и зазор в 18.
+            # На окружности оставляем каждому счёту 72 пикселя и зазор в 28 для наконечника.
             count = ceil(len(group) / ceil(len(group) / 24))
-            radius = max(radius + 105, ceil(count * 90 / (2 * pi)))
+            radius = max(radius + 145, ceil(count * 100 / (2 * pi)))
             ring, group = group[:count], group[count:]
             angle = 2 * pi / len(ring)
             for i, a in enumerate(ring):
@@ -273,16 +276,38 @@ def _rings(graph: nx.Graph, account: str) -> Positions:
     return positions
 
 
+def _arrow(start: Point, end: Point, shift: float, head: float) -> list[Point]:
+    """Ведёт линию между границами кругов, сдвигая её вправо по ходу денег."""
+    (x, y), (u, v) = start, end
+    length = hypot(u - x, v - y)
+    dx, dy = (u - x) / length, (v - y) / length
+    # Сдвинутая линия пересекает круг ближе к его центру, чем прямая между центрами.
+    edge = sqrt((_NEIGHBOR / 2 + 2) ** 2 - shift ** 2)
+    # Промежуточные точки нужны для подсказки, последний отрезок вмещает наконечник.
+    inner = max(length - 2 * edge - head, 0)
+    count = ceil(inner / 20)
+    stops = [edge + inner * i / count for i in range(count)] if count else []
+    stops += [length - edge - head, length - edge]
+    return [(x + dx * s + dy * shift, y + dy * s - dx * shift) for s in stops]
+
+
 def _connections(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str) -> None:
-    """Показывает общий объём пары толщиной линии и точным числом в подсказке."""
-    largest = max((d["amount"] for _, _, d in graph.edges(data=True)), default=1)
-    for a, b, edge in graph.edges(data=True):
-        x, y = zip(positions[a], positions[b])
-        hover = t("graph.pair", lang, left=a, right=b, **edge)
+    """Рисует стрелку на каждое направление, толщина показывает его сумму."""
+    flows = {pair: flow for a, b, edge in graph.edges(data=True) if a != b
+             for pair, flow in edge["flows"].items()}
+    largest = max((flow["amount"] for flow in flows.values()), default=1)
+    for (a, b), flow in flows.items():
+        width = 1 + 3 * sqrt(flow["amount"] / largest)
+        head = 14 + 2 * width
+        shift = 11 if (b, a) in flows else 0
+        x, y = zip(*_arrow(positions[a], positions[b], shift, head))
+        hover = t("neighbors.flow", lang, sender=escape(str(a)), receiver=escape(str(b)), **flow)
         fig.add_scatter(
-            x=x, y=y, mode="lines", showlegend=False,
-            line=dict(color=_BORDER, width=1 + 6 * sqrt(edge["amount"] / largest)),
-            opacity=0.58, hovertemplate=hover + "<extra></extra>",
+            x=x, y=y, mode="lines+markers", showlegend=False, customdata=[(a, b)] * len(x),
+            line=dict(color=_BORDER, width=width), opacity=0.9,
+            marker=dict(symbol="arrow", angleref="previous", color=_BLUE,
+                        size=[0] * (len(x) - 1) + [head], line_width=0),
+            hovertemplate=hover + "<extra></extra>",
         )
 
 
@@ -299,7 +324,7 @@ def _risk_nodes(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str
             text=accounts, customdata=accounts, hovertext=hover,
             hovertemplate="%{hovertext}<extra></extra>",
             textfont=dict(color=_PAPER if level == "high" else _INK, size=12),
-            marker=dict(size=72, color=_FILLS[level], line=dict(
+            marker=dict(size=_NEIGHBOR, color=_FILLS[level], line=dict(
                 color=_BLUE, width=[4 if graph.nodes[a]["hop"] == 0 else 1 for a in accounts])),
         )
 
@@ -317,6 +342,8 @@ def neighbors_figure(
     if len(visible) < len(graph):
         title += " · " + t("graph.shown", lang, shown=len(visible), total=len(graph))
     fig = _canvas(f"<b>{title}</b>", list(positions.values()), legend=True)
+    # Экран заменяет заголовок своим и берёт отсюда, сколько счетов поместилось.
+    fig.update_layout(meta=dict(shown=len(visible), total=len(graph)))
     _connections(fig, visible, positions, lang)
     _risk_nodes(fig, visible, positions, lang)
     return fig
