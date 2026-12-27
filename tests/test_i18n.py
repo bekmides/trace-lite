@@ -126,9 +126,16 @@ def test_msg():
     count = Msg("reason.chain.count", {"n": 4, "span": 78})
     assert msg(count, "ru") == "4 перевода подряд за 1 ч 18 мин"
     assert msg(count, "kk") == "1 сағ 18 мин ішінде қатарынан 4 аударым"
-    first = Msg("reason.chain.first", {"amount": 752000, "day": "2026-11-15", "city": "Актобе"})
-    assert msg(first, "ru") == "Первый перевод: 752 000 ₸, 15 ноября, Актобе"
-    assert msg(first, "kk") == "Алғашқы аударым: 752 000 ₸, 15 қараша, Ақтөбе"
+    top = Msg("reason.struct.top", {"amount": 99900, "limit": 100000})
+    assert msg(top, "ru") == "Самый крупный перевод 99 900 ₸, порог 100 000 ₸"
+    assert msg(top, "kk") == "Ең ірі аударым 99 900 ₸, шек 100 000 ₸"
+    start = Msg("reason.night.start", {"start": datetime(2026, 11, 15, 3, 8)})
+    assert msg(start, "ru") == "Первый перевод: 15 ноября, 03:08"
+    assert msg(start, "kk") == "Алғашқы аударым: 15 қараша, 03:08"
+    params = {"before": "Актобе", "after": "Уральск", "km": 419, "span": 18}
+    move = Msg("reason.travel.move", params)
+    assert msg(move, "ru") == "Актобе и Уральск: 419 км между операциями, прошло 18 мин"
+    assert msg(move, "kk") == "Ақтөбе және Орал: операциялар арасы 419 км, аралығы 18 мин"
 
 
 def test_strict_mode_raises():
