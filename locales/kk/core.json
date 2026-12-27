@@ -38,7 +38,7 @@
   "reason.travel.amount": "Сома {amount:money}, әдетте шамамен {usual:money}",
 
   "reason.amount": "Сома {amount:money}, бұл шот әдетте шамамен {usual:money} жібереді",
-  "reason.new_receiver": "Осы файлда {account} шотына алғашқы аударым",
+  "reason.new_receiver": "Осы файлда {sender} шотынан {receiver} шотына алғашқы аударым",
   "reason.night_hour": "Операция түнгі уақытта жасалған: {start:%H:%M}",
   "reason.young_sender": "Жіберуші шот жақында ашылған: {n} күн бұрын",
   "reason.many_cases": "Операция бірден {n} схемаға кіреді",

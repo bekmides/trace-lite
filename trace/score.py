@@ -80,38 +80,40 @@ def _tx_score(tx: Any, own: list[Case], cfg: Config) -> tuple[int, list[Msg]]:
         signals = [(cfg.huge_amount_score, _amount_reason(tx))]
     else:
         signals = _weak_signals(tx, cfg)
-    signals.sort(key=lambda signal: -signal[0])
     score = min(sum(points for points, _ in signals), cfg.score_max)
     reasons = [reason for _, reason in signals[: cfg.max_reasons]]
     return score, reasons or [Msg("reason.none")]
 
 
 def _case_signals(tx: Any, own: list[Case], cfg: Config) -> list[Signal]:
-    """Признаки операции внутри схемы: сама схема и небольшие добавки."""
+    """Признаки операции внутри схемы, от важного к менее важному."""
     top = max(own, key=lambda case: cfg.scheme_scores[case.scheme])
     signals = [(cfg.scheme_scores[top.scheme], top.reasons[0])]
-    if len(own) >= cfg.bonus_min_cases:
-        signals.append((cfg.bonus_in_case, Msg("reason.many_cases", {"n": len(own)})))
     if _amount_ratio(tx) >= cfg.amount_ratio_big:
         signals.append((cfg.bonus_in_case, _amount_reason(tx)))
+    elif top.scheme == "travel":
+        # Сумма — условие самого правила: одним городом высокий риск не объяснить.
+        signals.append((0, _amount_reason(tx)))
+    if len(own) >= cfg.bonus_min_cases:
+        signals.append((cfg.bonus_in_case, Msg("reason.many_cases", {"n": len(own)})))
     if tx.sender_account_age_days <= cfg.young_account_days:
         signals.append((cfg.bonus_in_case, _young_reason(tx)))
     return signals
 
 
 def _weak_signals(tx: Any, cfg: Config) -> list[Signal]:
-    """Слабые признаки операции, которая не входит ни в одну схему."""
+    """Слабые признаки операции вне схем, от важного к менее важному."""
     signals = []
     if _amount_ratio(tx) >= cfg.amount_ratio_big:
         signals.append((cfg.weak_amount, _amount_reason(tx)))
     if cfg.night_start_hour <= tx.timestamp.hour < cfg.night_end_hour:
         signals.append((cfg.weak_night, Msg("reason.night_hour", {"start": tx.timestamp})))
     if tx.new_receiver:
-        reason = Msg("reason.new_receiver", {"account": tx.receiver_account})
-        signals.append((cfg.weak_new_receiver, reason))
+        pair = {"sender": tx.sender_account, "receiver": tx.receiver_account}
+        signals.append((cfg.weak_new_receiver, Msg("reason.new_receiver", pair)))
     if tx.sender_account_age_days <= cfg.young_account_days:
         signals.append((cfg.weak_young, _young_reason(tx)))
-    return signals
+    return sorted(signals, key=lambda signal: -signal[0])
 
 
 def _amount_ratio(tx: Any) -> float:

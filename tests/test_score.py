@@ -181,6 +181,13 @@ def test_all_weak_signals_stay_low():
     assert len(row["reasons"]) == 3
 
 
+def test_new_receiver_is_about_the_pair():
+    """B уже получал деньги от A, поэтому фраза говорит только об отправителе C."""
+    reason = tx(run([(0, "A", "B", 1_000), (60, "C", "B", 1_000)]), "X2")["reasons"][0]
+    assert msg(reason, "ru") == "Счёт C впервые в этом файле переводит деньги на счёт B"
+    assert msg(reason, "kk") == "Осы файлда C шотынан B шотына алғашқы аударым"
+
+
 def test_new_receiver_uses_time_not_row_order():
     result = run([(60, "A", "B", 1_000), (0, "A", "B", 1_000)])
     assert codes(tx(result, "X1")) == ["reason.none"]
@@ -250,6 +257,22 @@ def test_travel_receiver_stays_low():
     assert [case.scheme for case in result.cases] == ["travel"]
     assert account(result, "A")["risk_score"] == 80
     assert account(result, "D")["risk_score"] <= 39
+
+
+def test_travel_always_explains_the_amount():
+    """Сумма в 2,4 раза больше обычной не даёт +5, но без неё поездки бы не было."""
+    rows = [(-DAY, "A", "B", 5_000), (0, "A", "B", 5_000), (20, "A", "D", 12_000, 5, "Алматы")]
+    row = tx(run(rows), "X3")
+    assert row["risk_score"] == 80  # 75 и новый счёт, за сумму добавки нет
+    assert codes(row) == ["reason.travel.move", "reason.amount", "reason.young_sender"]
+
+
+def test_project_travels_explain_the_amount(result):
+    travels = [case.tx_ids[0] for case in result.cases if case.scheme == "travel"]
+    assert len(travels) == 4
+    for tx_id in travels:
+        assert codes(tx(result, tx_id)).count("reason.amount") == 1
+    assert tx(result, "T000800")["risk_score"] == 75
 
 
 def test_empty_table():

@@ -66,7 +66,7 @@
   "reason.travel.amount": "Сумма {amount:money}, обычно около {usual:money}",
 
   "reason.amount": "Сумма {amount:money}, обычно этот счёт отправляет около {usual:money}",
-  "reason.new_receiver": "Первый перевод на счёт {account} в этом файле",
+  "reason.new_receiver": "Счёт {sender} впервые в этом файле переводит деньги на счёт {receiver}",
   "reason.night_hour": "Ночное время операции: {start:%H:%M}",
   "reason.young_sender": {
     "one": "Счёт отправителя открыт недавно: {n} день назад",

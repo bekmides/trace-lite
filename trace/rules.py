@@ -274,9 +274,9 @@ def _payout(later: list[Tx], total: int) -> list[Tx]:
 
 
 def _limit_above(amount: int, cfg: Config) -> int | None:
-    """Находит порог, ниже которого сумма не больше чем на struct_gap."""
+    """Находит порог, под которым лежит сумма. Ровно на пороге не считается."""
     for limit in cfg.struct_limits:
-        if 0 <= (limit - amount) / limit <= cfg.struct_gap:
+        if 0 < (limit - amount) / limit <= cfg.struct_gap:
             return limit
     return None
 
