@@ -29,7 +29,7 @@ _ROW = 148  # Диаметр узла, две строки подписи и з�
 def _canvas(title: str, points: list[Point], legend: bool = False) -> go.Figure:
     """Оставляет место под заголовок и сохраняет масштаб в один пиксель на единицу."""
     xs, ys = zip(*points)
-    width = max(840, ceil(max(xs) - min(xs)) + 180)
+    width = max(840, ceil(max(xs) - min(xs)) + 240)
     height = max(220, ceil(max(ys) - min(ys)) + 175)
     cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2 - 15
     return go.Figure(layout=dict(
@@ -179,11 +179,12 @@ def _accounts(fig: go.Figure, case: Case, positions: Positions, lang: str,
         hoverinfo="skip",
     )
     for a, (px, py) in positions.items():
-        role = t(f"role.{case.roles[a]}", lang)
-        fig.add_annotation(x=px, y=py - 56, text=role, showarrow=False, bgcolor=_PAPER)
+        role = t(f"role.{case.roles[a]}", lang).replace(", ", ",<br>")
+        extra = 9 * role.count("<br>")
+        fig.add_annotation(x=px, y=py - 56 - extra, text=role, showarrow=False, bgcolor=_PAPER)
         if a == start:
             label = t("graph.start_here", lang)
-            fig.add_annotation(x=px, y=py - 77, text=f"<b>{label}</b>", showarrow=False,
+            fig.add_annotation(x=px, y=py - 77 - 2 * extra, text=f"<b>{label}</b>", showarrow=False,
                                font_color=_START, bgcolor=_PAPER)
 
 
