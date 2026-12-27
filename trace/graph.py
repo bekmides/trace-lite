@@ -1,41 +1,322 @@
-"""Рисунки маршрута денег."""
+"""Маршрут дела и окрестность счёта в координатах экрана."""
 
 from __future__ import annotations
 
+from html import escape
+from itertools import chain
+from math import ceil, cos, hypot, pi, sin, sqrt
+
+import networkx as nx
+import pandas as pd
 import plotly.graph_objects as go
 
-from trace.i18n import t
-from trace.models import Analysis, Case
+from trace.i18n import catalog, msg, t
+from trace.models import LEVELS, Analysis, Case, Msg
+
+Point = tuple[float, float]
+Positions = dict[str, Point]
+
+_INK = "#192736"
+_BLUE = "#20589F"
+_BORDER = "#5F86B8"
+_START = "#A8430A"
+_PAPER = "#FFFFFF"
+_FILLS = {"low": "#EAF2FC", "medium": "#FFE3A3", "high": _START}
+_RADIUS = 39
+_ROW = 148  # Диаметр узла, две строки подписи и зазор между соседними рядами.
+
+
+def _canvas(title: str, points: list[Point], legend: bool = False) -> go.Figure:
+    """Оставляет место под заголовок и сохраняет масштаб в один пиксель на единицу."""
+    xs, ys = zip(*points)
+    width = max(840, ceil(max(xs) - min(xs)) + 240)
+    height = max(220, ceil(max(ys) - min(ys)) + 175)
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2 - 15
+    return go.Figure(layout=dict(
+        template="none", plot_bgcolor=_PAPER, paper_bgcolor=_PAPER,
+        width=width, height=height + 90, autosize=False,
+        margin=dict(l=0, r=0, t=90, b=0, autoexpand=False),
+        title=dict(text=title, x=0.035, y=1, yanchor="top", pad=dict(t=20), font_size=21),
+        font=dict(family="Arial, sans-serif", color=_INK, size=13),
+        showlegend=legend, hovermode="closest",
+        legend=dict(orientation="h", x=0.5, xanchor="center", y=1, yanchor="bottom",
+                    itemsizing="constant", itemclick=False, itemdoubleclick=False),
+        xaxis=dict(visible=False, fixedrange=True, range=[cx - width / 2, cx + width / 2]),
+        yaxis=dict(visible=False, fixedrange=True, range=[cy - height / 2, cy + height / 2]),
+    ))
+
+
+def _column(accounts: list[str], x: float, graph: nx.MultiDiGraph, arc: bool = False) -> Positions:
+    """Оставляет место для подписей повторных переводов в одном столбце."""
+    heights = []
+    for a in accounts:
+        pairs = chain(graph.succ[a].values(), graph.pred[a].values())
+        heights.append(max(map(len, pairs), default=1) * _ROW)
+    top = sum(heights) / 2
+    positions = {}
+    for a, height in zip(accounts, heights):
+        positions[a] = x, top - height / 2
+        top -= height
+    if arc:
+        extent = max((abs(y) for _, y in positions.values()), default=0) or 1
+        positions = {a: (x + 90 * (y / extent) ** 2, y) for a, (_, y) in positions.items()}
+    return positions
+
+
+def _positions(graph: nx.MultiDiGraph, case: Case, gap: int) -> Positions:
+    """Раскладывает счета в порядке переводов, независимо от порядка ролей."""
+    accounts = list(graph)
+    if case.scheme == "cycle":
+        first = accounts.index(case.start_account)
+        accounts = accounts[first:] + accounts[:first]
+        angle = 2 * pi / len(accounts)
+        # Над двумя наклонными подписями должно остаться место для отметки старта.
+        radius = (gap + 98) / (2 * sin(angle / 2))
+        return {a: (radius * sin(i * angle), radius * cos(i * angle))
+                for i, a in enumerate(accounts)}
+    if case.scheme == "split":
+        positions = {}
+        for i, layer in enumerate(nx.topological_generations(graph)):
+            positions.update(_column(layer, i * gap, graph))
+        return positions
+    if case.scheme == "collector":
+        hub = max(accounts, key=lambda a: (case.roles[a] == "collector", graph.in_degree(a)))
+        senders = [a for a in accounts if graph.has_edge(a, hub)]
+        other = [a for a in accounts if a != hub and a not in senders]
+        return (_column(senders, 0, graph, arc=True) | {hub: (gap + 140, 0)}
+                | _column(other, 2 * gap + 140, graph))
+    if case.scheme == "struct":
+        return {accounts[0]: (0, 0), accounts[1]: (3 * gap, 0)}
+    if case.scheme in ("night", "travel"):
+        return {accounts[0]: (0, 0)} | _column(accounts[1:], 2 * gap, graph)
+    return {a: (i * gap, 0) for i, a in enumerate(accounts)}
+
+
+def _path(start: Point, end: Point, bend: float, cycle: bool) -> list[Point]:
+    """Строит дугу с заданным прогибом и обрезает её по границам кругов."""
+    x, y = start
+    dx, dy = end[0] - x, end[1] - y
+    points = []
+    for i in range(1, 64):
+        u = i / 64
+        v = u if cycle else u * u * (3 - 2 * u)
+        offset = 4 * u * (1 - u) * bend
+        px, py = x + dx * u, y + dy * v
+        if abs(dx) < 1:
+            px += offset
+        else:
+            py += offset
+        if min(hypot(px - x, py - y), hypot(px - end[0], py - end[1])) > _RADIUS + 2:
+            points.append((px, py))
+    return points
+
+
+def _routes(graph: nx.MultiDiGraph, case: Case, positions: Positions) -> dict[str, list[Point]]:
+    """Разводит повторные переводы одной пары по отдельным дугам."""
+    paths = {}
+    for a, b in dict.fromkeys(graph.edges()):
+        pair = graph[a][b]
+        for i, tx_id in enumerate(pair):
+            lane = i - (len(pair) - 1) / 2
+            bend = lane * _ROW / 2
+            if case.scheme == "struct":
+                # При нечётном числе операций средняя линия тоже должна быть дугой.
+                bend = lane * 85 if lane else 26
+            elif case.scheme == "cycle" and len(graph) == 2:
+                bend = 155 if a == case.start_account else -155
+            paths[tx_id] = _path(positions[a], positions[b], bend, case.scheme == "cycle")
+    return paths
+
+
+def _tooltip(row: pd.Series, lang: str) -> str:
+    """Подставляет балл операции из анализа и переводит известные каналы."""
+    key = f"graph.channel.{row.channel}"
+    channel = t(key, lang) if key in catalog(lang) else escape(str(row.channel))
+    return msg(Msg("graph.transfer", dict(
+        tx_id=escape(str(row.name)), channel=channel, city=escape(str(row.city)),
+        score=row.risk_score,
+    )), lang)
+
+
+def _transfer(fig: go.Figure, path: list[Point], row: pd.Series, lang: str,
+              current: bool, future: bool) -> None:
+    """Добавляет линию с наконечником и подписи суммы и времени."""
+    x, y = zip(*path)
+    color, width = (_BLUE, 4) if current else (_BORDER, 2)
+    opacity = 0.32 if future else 1
+    hover = _tooltip(row, lang)
+    fig.add_scatter(
+        x=x, y=y, mode="lines+markers", name=str(row.name), opacity=opacity,
+        line=dict(color=color, width=width),
+        marker=dict(symbol="arrow", angleref="previous", color=color,
+                    size=[0] * (len(path) - 1) + [15 if current else 12]),
+        hovertemplate=hover + "<extra></extra>",
+    )
+    mx, my = path[len(path) // 2]
+    amount = t("graph.amount", lang, amount=row.amount)
+    time = t("graph.time", lang, time=pd.Timestamp(row.timestamp))
+    style = dict(showarrow=False, x=mx, opacity=opacity, hovertext=hover, bgcolor=_PAPER)
+    ink = _BLUE if current else _INK
+    if abs(y[-1] - y[0]) < 1:
+        fig.add_annotation(**style, y=my + 17, text=f"<b>{amount}</b>", font_color=ink)
+        fig.add_annotation(**style, y=my - 17, text=time, font_color=ink)
+    else:
+        fig.add_annotation(**style, y=my, text=f"<b>{amount}</b><br>{time}", font_color=ink)
+
+
+def _accounts(fig: go.Figure, case: Case, positions: Positions, lang: str,
+              selected: str | None) -> None:
+    """Подписывает роли и выделяет выбранный счёт независимо от стартового."""
+    start = case.start_account
+    x, y = zip(*positions.values())
+    outlines = [_BLUE if a == selected else (_START if a == start else _BORDER) for a in positions]
+    widths = [4 if a == selected else 2 for a in positions]
+    fills = [_START if a == start else _FILLS["low"] for a in positions]
+    fig.add_scatter(
+        x=x, y=y, mode="markers+text", text=list(positions), customdata=list(positions),
+        textfont=dict(color=[_PAPER if a == start else _INK for a in positions], size=13),
+        marker=dict(size=2 * _RADIUS, color=fills, line=dict(color=outlines, width=widths)),
+        hoverinfo="skip",
+    )
+    for a, (px, py) in positions.items():
+        role = t(f"role.{case.roles[a]}", lang).replace(", ", ",<br>")
+        extra = 9 * role.count("<br>")
+        fig.add_annotation(x=px, y=py - 56 - extra, text=role, showarrow=False, bgcolor=_PAPER)
+        if a == start:
+            label = t("graph.start_here", lang)
+            fig.add_annotation(x=px, y=py - 77 - 2 * extra, text=f"<b>{label}</b>", showarrow=False,
+                               font_color=_START, bgcolor=_PAPER)
 
 
 def case_figure(
-    analysis: Analysis,
-    case: Case,
-    lang: str,
-    step: int | None = None,
-    selected: str | None = None,
+    analysis: Analysis, case: Case, lang: str, step: int | None = None, selected: str | None = None,
 ) -> go.Figure:
-    """Рисует маршрут денег в деле.
-
-    step — сколько первых переводов показать (None — все), selected — выбранный счёт.
-    Заглушка: пустой рисунок с заголовком.
-    """
+    """Рисует дело в порядке tx_ids. Шаги начинаются с единицы, None показывает всё."""
+    rows = analysis.df.set_index("transaction_id").loc[case.tx_ids].copy()
+    rows["risk_score"] = analysis.tx_scores.set_index("transaction_id")["risk_score"]
+    graph = nx.MultiDiGraph()
+    graph.add_edges_from(zip(rows.sender_account, rows.receiver_account, rows.index))
+    graph.add_nodes_from(case.roles)
+    gap = max(206, 110 + 8 * len(t("graph.amount", lang, amount=rows.amount.max())))
+    positions = _positions(graph, case, gap)
+    paths = _routes(graph, case, positions)
     scheme = t(f"scheme.{case.scheme}", lang)
-    return _empty_figure(t("graph.case_title", lang, scheme=scheme, amount=case.amount))
+    title = t("graph.case_title", lang, scheme=scheme, amount=case.amount)
+    hint = t("graph.hint", lang)
+    fig = _canvas(f"<b>{title}</b><br><span style='font-size:14px'>{hint}</span>",
+                  list(positions.values()) + [p for path in paths.values() for p in path])
+    for i, (tx_id, row) in enumerate(rows.iterrows(), 1):
+        _transfer(fig, paths[tx_id], row, lang, i == step, step is not None and i > step)
+    _accounts(fig, case, positions, lang, selected)
+    return fig
+
+
+def _neighborhood(analysis: Analysis, account: str, hops: int) -> nx.Graph:
+    """Объединяет оба направления пары и находит соседей на заданной глубине."""
+    graph = nx.Graph()
+    graph.add_node(account)
+    df = analysis.df
+    for a, b, amount in zip(df.sender_account, df.receiver_account, df.amount):
+        if not graph.has_edge(a, b):
+            graph.add_edge(a, b, amount=0, count=0)
+        edge = graph[a][b]
+        edge["amount"] += amount
+        edge["count"] += 1
+    distances = nx.single_source_shortest_path_length(graph, account, cutoff=hops)
+    graph = graph.subgraph(distances).copy()
+    nx.set_node_attributes(graph, distances, "hop")
+    for row in analysis.account_scores.itertuples(index=False):
+        if row.account in graph:
+            graph.nodes[row.account].update(score=row.risk_score, level=row.level)
+    return graph
+
+
+def _limit(graph: nx.Graph, account: str, limit: int) -> nx.Graph:
+    """Сначала берёт больший риск, при равенстве — оборот. Сохраняет путь к центру."""
+    if len(graph) <= limit:
+        return graph
+    turnover = dict(graph.degree(weight="amount"))
+    order = sorted(graph, key=lambda a: (-graph.nodes[a]["score"], -turnover[a], a))
+    keep = {account}
+    for a in order:
+        if len(keep) == limit:
+            break
+        if a in keep:
+            continue
+        if graph.nodes[a]["hop"] == 2:
+            bridges = graph[account].keys() & graph[a].keys()
+            if keep.intersection(bridges):
+                keep.add(a)
+                continue
+            if len(keep) + 2 > limit:
+                continue
+            keep.add(max(bridges, key=lambda b: (graph[a][b]["amount"], turnover[b], b)))
+        keep.add(a)
+    return graph.subgraph(keep)
+
+
+def _rings(graph: nx.Graph, account: str) -> Positions:
+    """Размещает соседей по глубине, добавляя кольца для больших групп."""
+    positions = {account: (0, 0)}
+    radius = 0
+    for hop in (1, 2):
+        group = sorted(a for a in graph if graph.nodes[a]["hop"] == hop)
+        while group:
+            # На окружности оставляем каждому счёту 72 пикселя и зазор в 18.
+            count = ceil(len(group) / ceil(len(group) / 24))
+            radius = max(radius + 105, ceil(count * 90 / (2 * pi)))
+            ring, group = group[:count], group[count:]
+            angle = 2 * pi / len(ring)
+            for i, a in enumerate(ring):
+                theta = angle * i + radius / 100
+                positions[a] = radius * sin(theta), radius * cos(theta)
+    return positions
+
+
+def _connections(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str) -> None:
+    """Показывает общий объём пары толщиной линии и точным числом в подсказке."""
+    largest = max((d["amount"] for _, _, d in graph.edges(data=True)), default=1)
+    for a, b, edge in graph.edges(data=True):
+        x, y = zip(positions[a], positions[b])
+        hover = t("graph.pair", lang, left=a, right=b, **edge)
+        fig.add_scatter(
+            x=x, y=y, mode="lines", showlegend=False,
+            line=dict(color=_BORDER, width=1 + 6 * sqrt(edge["amount"] / largest)),
+            opacity=0.58, hovertemplate=hover + "<extra></extra>",
+        )
+
+
+def _risk_nodes(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str) -> None:
+    """Рисует по одной серии на уровень, чтобы легенда совпадала с цветами узлов."""
+    for level in LEVELS:
+        name = t(f"level.{level}", lang)
+        accounts = [a for a in positions if graph.nodes[a]["level"] == level]
+        hover = [t("graph.account", lang, account=a, level=name, score=graph.nodes[a]["score"])
+                 for a in accounts]
+        x, y = zip(*(positions[a] for a in accounts)) if accounts else ([None], [None])
+        fig.add_scatter(
+            x=x, y=y, mode="markers+text", name=name, showlegend=True,
+            text=accounts, customdata=accounts, hovertext=hover,
+            hovertemplate="%{hovertext}<extra></extra>",
+            textfont=dict(color=_PAPER if level == "high" else _INK, size=12),
+            marker=dict(size=72, color=_FILLS[level], line=dict(
+                color=_BLUE, width=[4 if graph.nodes[a]["hop"] == 0 else 1 for a in accounts])),
+        )
 
 
 def neighbors_figure(
-    analysis: Analysis, account: str, lang: str, hops: int = 1, max_nodes: int = 40
+    analysis: Analysis, account: str, lang: str, hops: int = 1, max_nodes: int = 40,
 ) -> go.Figure:
-    """Рисует соседей счёта на расстоянии до hops переводов, не больше max_nodes счетов.
-
-    Заглушка: пустой рисунок с заголовком.
-    """
-    return _empty_figure(t("graph.neighbors_title", lang, account=account))
-
-
-def _empty_figure(title: str) -> go.Figure:
-    """Создаёт рисунок без осей с одним заголовком."""
-    figure = go.Figure()
-    figure.update_layout(title=title, xaxis_visible=False, yaxis_visible=False)
-    return figure
+    """Показывает ближайшие связи счёта за один или два шага."""
+    if hops not in (1, 2) or max_nodes < 1:
+        raise ValueError((hops, max_nodes))
+    graph = _neighborhood(analysis, account, hops)
+    visible = _limit(graph, account, max_nodes)
+    positions = _rings(visible, account)
+    title = t("graph.neighbors_title", lang, account=account)
+    if len(visible) < len(graph):
+        title += " · " + t("graph.shown", lang, shown=len(visible), total=len(graph))
+    fig = _canvas(f"<b>{title}</b>", list(positions.values()), legend=True)
+    _connections(fig, visible, positions, lang)
+    _risk_nodes(fig, visible, positions, lang)
+    return fig

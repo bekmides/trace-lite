@@ -257,12 +257,19 @@ def test_struct():
     [
         [(n * HOUR, "A", "B", 94_999) for n in range(3)],  # ниже порога больше чем на 5%
         [(n * HOUR, "A", "B", 100_001) for n in range(3)],  # выше порога
+        [(n * HOUR, "A", "B", 50_000) for n in range(3)],  # ровно на пороге
         [(n * HOUR, "A", f"B{n}", 99_000) for n in range(3)],  # разные получатели
         [(n * DAY, "A", "B", 99_000) for n in range(3)],  # по одному в день
     ],
 )
 def test_ordinary_repeated_transfers(rows):
     assert find(rows) == []
+
+
+def test_struct_just_below_limit():
+    """На один тенге ниже порога — уже схема, и в объяснении не ноль процентов."""
+    case = only([(n * HOUR, "A", "B", 49_999) for n in range(3)], "struct")
+    assert msg(case.reasons[1], "ru") == "Каждая сумма ниже порога не больше чем на 1%"
 
 
 # --- night -----------------------------------------------------------------
