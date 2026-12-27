@@ -152,6 +152,8 @@ h1 + .muted { margin-top: 5px; }
 .grid-heading .muted { font-size: 14px; }
 .st-key-tx_actions { max-width: 820px; }
 .st-key-tx_actions .muted { margin-top: 4px; font-size: 13px; }
+.st-key-neighbors_scroll { overflow-x: auto; }
+.st-key-neighbors_scroll > * { flex-shrink: 0; margin-inline: auto; }
 .st-key-direct_graph { overflow: auto; max-height: 57vh; }
 .st-key-direct_graph > * { min-width: 520px; flex-shrink: 0; }
 @media(max-width: 820px) {

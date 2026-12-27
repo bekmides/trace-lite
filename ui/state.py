@@ -26,7 +26,8 @@ def accept(analysis: Analysis, filename: str) -> None:
     st.session_state.update(analysis=analysis, filename=filename, errors=[],
                             case_id=None, account=None, step=0, marks={}, notes={},
                             review_tab="cases", risk_filter="all", tx_search="",
-                            review_tx=None, review_account=None, neighbor_account=None)
+                            review_tx=None, review_account=None, neighbor_account=None,
+                            neighbor_from="accounts", neighbor_hops=1)
     if analysis.cases:
         select_case(max(analysis.cases, key=lambda case: case.score))
 

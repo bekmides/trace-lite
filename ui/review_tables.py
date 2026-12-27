@@ -2,6 +2,7 @@
 
 from html import escape
 from inspect import signature
+from textwrap import wrap
 
 import pandas as pd
 import streamlit as st
@@ -64,13 +65,20 @@ def table_values(rows: pd.DataFrame, lang: str) -> pd.DataFrame:
     return values.rename(columns=lambda key: t(f"col.{key}", lang))
 
 
+def row_height(texts: pd.Series, width: int) -> int:
+    """Подбирает общую высоту строк, чтобы самая длинная причина вошла целиком."""
+    # С запасом на широкие буквы: 8 пикселей на знак и 18 на строку текста.
+    lines = max((len(wrap(text, width // 8)) for text in texts), default=1)
+    return 35 if lines == 1 else 14 + 18 * lines
+
+
 def column_widths(lang: str, accounts: bool) -> dict:
     """Оставляет место для полного уровня риска и номеров счетов."""
     widths = {"score": 60, "level": 138}
     if accounts:
-        widths.update(account=105, role=230, reasons=285, received=130, sent=130)
+        widths.update(account=105, role=230, reasons=440, received=130, sent=130)
     else:
-        widths.update(reasons=188, tx_id=80, datetime=150, sender=106,
+        widths.update(reasons=345, tx_id=80, datetime=150, sender=106,
                       receiver=106, amount=111, channel=85, city=100)
     return {t(f"col.{name}", lang): st.column_config.Column(width=width)
             for name, width in widths.items()}
@@ -96,8 +104,11 @@ def selected_row(rows: pd.DataFrame, lang: str, column: str, field: str) -> pd.S
         if key not in state or state[key]["selection"]["rows"] != [position]:
             state[key] = {"selection": {"rows": [position]}}
     config = column_widths(lang, "account" in rows)
-    st.dataframe(table_values(rows, lang), column_config=config, key=key, hide_index=True,
-                 height=min(416, 40 + 35 * len(rows)), on_select=remember,
+    values = table_values(rows, lang)
+    reason = t("col.reasons", lang)
+    height = row_height(values[reason], config[reason]["width"])
+    st.dataframe(values, column_config=config, key=key, hide_index=True, row_height=height,
+                 height=min(560, 40 + height * len(rows)), on_select=remember,
                  selection_mode="single-row")
     return rows.iloc[position]
 
@@ -145,6 +156,11 @@ def case_action(row: pd.Series, lang: str) -> None:
               on_click=open_case, args=(linked[case_id],))
 
 
+def save_side() -> None:
+    """Запоминает выбранную сторону перевода независимо от списка на экране."""
+    st.session_state.tx_side = st.session_state.side_input
+
+
 def transaction_actions(row: pd.Series, lang: str) -> None:
     """Показывает полные причины и выбор между отправителем и получателем."""
     title = t("review.transaction", lang, id=row.transaction_id)
@@ -157,8 +173,11 @@ def transaction_actions(row: pd.Series, lang: str) -> None:
         with case:
             case_action(row, lang)
         sides = {"sender": row.sender_account, "receiver": row.receiver_account}
+        # Без явного значения список показывает счёт предыдущей операции.
+        st.session_state.side_input = st.session_state.get("tx_side", "sender")
         side = party.selectbox(
-            t("col.account", lang), list(sides), key="tx_side", label_visibility="collapsed",
+            t("col.account", lang), list(sides), key="side_input", label_visibility="collapsed",
+            on_change=save_side,
             format_func=lambda code: t("review.side", lang, side=t(f"col.{code}", lang),
                                        account=sides[code]),
         )
@@ -205,6 +224,7 @@ def accounts(lang: str) -> None:
         info.html(f'<h2>{escape(title)} · {score} · {level}{role}</h2><div class="muted">{total}</div>')
         button.button(t("review.neighbors", lang), key="show_neighbors", type="primary",
                       on_click=st.session_state.update,
-                      kwargs={"neighbor_account": row.account, "section": "route"})
+                      kwargs={"neighbor_account": row.account, "section": "route",
+                              "neighbor_from": "accounts"})
         if row.reasons:
             st.html(f'<div>{escape(reasons(row.reasons, lang))}</div>')

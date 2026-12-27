@@ -11,6 +11,7 @@ from time import perf_counter
 import pandas as pd
 import plotly.graph_objects as go
 import pytest
+from streamlit.testing.v1 import AppTest
 
 from trace import pipeline
 from trace.config import DEFAULT, Config
@@ -18,6 +19,7 @@ from trace.graph import case_figure, neighbors_figure
 from trace.i18n import LANGS, catalog, money, t
 from trace.load import load_csv
 from trace.models import LEVELS, SCHEMES, Analysis, Case, Msg
+from ui.review_tables import column_widths, reasons, row_height
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE_SCORE = 90
@@ -64,6 +66,26 @@ def _nodes(fig: go.Figure) -> dict[str, tuple[float, float]]:
     """Собирает полные номера и центры всех подписанных узлов."""
     return {a: (x, y) for trace in fig.data if trace.mode == "markers+text"
             for a, x, y in zip(trace.text, trace.x, trace.y)}
+
+
+def _arrows(fig: go.Figure) -> dict[tuple[str, str], go.Scatter]:
+    """Собирает линии графа соседей по паре отправитель и получатель."""
+    lines = [s for s in fig.data if s.mode == "lines+markers"]
+    arrows = {tuple(s.customdata[0]): s for s in lines}
+    assert len(arrows) == len(lines)
+    return arrows
+
+
+def _check_arrows(fig: go.Figure) -> None:
+    """Проверяет, что остриё у получателя и ни один узел не закрывает наконечник."""
+    nodes = _nodes(fig)
+    for (sender, receiver), line in _arrows(fig).items():
+        tail, tip = list(zip(line.x, line.y))[-2:]
+        assert line.marker.symbol == "arrow" and line.marker.angleref == "previous"
+        assert line.marker.size[-1] > 0 and not any(line.marker.size[:-1])
+        assert dist(tip, nodes[receiver]) < dist(tail, nodes[receiver])
+        assert dist(tip, nodes[receiver]) < 40
+        assert all(dist(p, q) > 36 for p in (tail, tip) for q in nodes.values()), (sender, receiver)
 
 
 def _check_spacing(fig: go.Figure) -> None:
@@ -171,7 +193,7 @@ def test_repeated_receiver(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.parametrize("lang", LANGS)
 def test_neighbors(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Проверяет глубину, ограничение, легенду, объединение направлений и толщины."""
+    """Проверяет глубину, ограничение, легенду, направления и толщины."""
     analysis = _example("split", monkeypatch)
     a, hub, b, c, d, end = analysis.cases[0].roles
     analysis.account_scores.loc[analysis.account_scores.account == d, ["risk_score", "level"]] = [
@@ -182,15 +204,36 @@ def test_neighbors(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
     one = neighbors_figure(analysis, hub, lang)
     assert set(_nodes(one)) == {a, hub, b, c, d}
     assert {s.name for s in one.data if s.showlegend} == {t(f"level.{k}", lang) for k in LEVELS}
-    lines = [s for s in one.data if s.mode == "lines"]
-    assert len(lines) == 4
-    largest = max(lines, key=lambda s: s.line.width)
-    assert money(134800, lang) in largest.hovertemplate
+    lines = _arrows(one)
+    assert set(lines) == {(a, hub), (hub, b), (b, hub), (hub, c), (hub, d)}
+    assert lines[a, hub].line.width == max(s.line.width for s in lines.values())
+    assert money(126500, lang) in lines[a, hub].hovertemplate
     assert set(_nodes(neighbors_figure(analysis, hub, lang, 2))) == {a, hub, b, c, d, end}
     small = neighbors_figure(analysis, hub, lang, max_nodes=3)
     assert set(_nodes(small)) == {hub, d, b}
     assert t("graph.shown", lang, shown=3, total=5) in small.layout.title.text
     assert set(_nodes(neighbors_figure(analysis, a, lang, 2, 3))) == {a, hub, d}
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_neighbors_direction(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Встречные переводы идут двумя линиями, у каждой своя сумма и наконечник."""
+    analysis = _example("struct", monkeypatch)
+    a, b = analysis.cases[0].roles
+    extra = analysis.df.iloc[0].to_dict()
+    extra.update(transaction_id="DEMO-R", sender_account=b, receiver_account=a, amount=10000)
+    total = analysis.df.amount.sum()
+    analysis.df.loc[len(analysis.df)] = extra
+    fig = neighbors_figure(analysis, a, lang)
+    lines = _arrows(fig)
+    assert set(lines) == {(a, b), (b, a)}
+    for (sender, receiver), count, amount in (((a, b), 5, total), ((b, a), 1, 10000)):
+        hover = lines[sender, receiver].hovertemplate
+        assert hover == t("neighbors.flow", lang, sender=sender, receiver=receiver,
+                          count=count, amount=amount) + "<extra></extra>"
+    _check_arrows(fig)
+    there, back = (set(zip(lines[p].x, lines[p].y)) for p in ((a, b), (b, a)))
+    assert min(dist(p, q) for p in there for q in back) > 20
 
 
 @pytest.mark.parametrize("hops", [1, 2])
@@ -210,4 +253,70 @@ def test_neighbors_speed(hops: int) -> None:
         nodes = _nodes(fig)
         assert account in nodes and len(nodes) <= 40
         assert all(dist(p, q) > 72 for p, q in combinations(nodes.values(), 2))
+        _check_arrows(fig)
     print(f"hops={hops} accounts={len(accounts)} max={max(times):.4f}s")
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_neighbors_screen(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Связи открываются из маршрута, глубина переживает смену языка, выход ведёт назад."""
+    analysis = _example("split", monkeypatch)
+    case = analysis.cases[0]
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    state = dict(lang=lang, analysis=analysis, section="route", case_id=case.id,
+                 account=case.start_account, step=2, marks={}, notes={}, neighbor_account=None)
+    for key, value in state.items():
+        app.session_state[key] = value
+    app.run()
+    assert app.button(key="route_neighbors").label == t("review.neighbors", lang)
+    app.button(key="route_neighbors").click().run()
+    assert app.session_state.neighbor_account == case.start_account
+    assert app.radio(key="hops_input").value == 1
+    app.radio(key="hops_input").set_value(2).run()
+    other = next(code for code in LANGS if code != lang)
+    app.button(key=f"lang_{other}").click().run()
+    choice = app.radio(key="hops_input")
+    assert choice.value == 2
+    assert choice.options == [t("neighbors.hops", other, n=n) for n in (1, 2)]
+    app.button(key="back_accounts").click().run()
+    assert not app.exception
+    assert app.button(key="route_neighbors").label == t("review.neighbors", other)
+    assert app.session_state.step == 2
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_reasons_fit(lang: str) -> None:
+    """Высоты строки хватает для самой длинной причины в обеих таблицах."""
+    df = load_csv(ROOT / "data" / "transactions.csv").df
+    analysis = pipeline.analyze(df)
+    for scores, accounts in ((analysis.tx_scores, False), (analysis.account_scores, True)):
+        texts = scores.reasons.map(lambda items: reasons(items, lang))
+        width = column_widths(lang, accounts)[t("col.reasons", lang)]["width"]
+        # Знак занимает в среднем не больше 7 пикселей, строка текста — 18.
+        assert row_height(texts, width) >= 18 * texts.str.len().max() * 7 / width
+    assert row_height(pd.Series(["—"]), width) == 35
+
+
+@pytest.mark.parametrize("lang", LANGS)
+def test_side_follows_transaction(lang: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """После смены операции список отправляет на экран её счета и сохраняет сторону."""
+    analysis = _example("chain", monkeypatch)
+    first, second = analysis.df.iloc[0], analysis.df.iloc[1]
+    app = AppTest.from_file(str(ROOT / "app.py"), default_timeout=30)
+    state = dict(lang=lang, analysis=analysis, section="cases", review_tab="transactions",
+                 case_id=1, marks={}, notes={}, risk_filter="all", tx_search="",
+                 review_tx=first.transaction_id)
+    for key, value in state.items():
+        app.session_state[key] = value
+    app.run()
+    app.selectbox(key="side_input").set_value("receiver").run()
+    app.session_state.review_tx = second.transaction_id
+    app.run()
+    side = app.selectbox(key="side_input")
+    label = t("review.side", lang, side=t("col.receiver", lang), account=second.receiver_account)
+    assert side.value == "receiver" and side.options[1] == label
+    # Без этого признака браузер оставляет подпись прежней операции.
+    assert side.proto.set_value and side.proto.raw_value == label
+    app.button(key="open_account").click().run()
+    assert not app.exception
+    assert app.session_state.review_account == second.receiver_account

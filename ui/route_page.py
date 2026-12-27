@@ -102,6 +102,9 @@ def accounts(rows: pd.DataFrame, case: Case, lang: str) -> None:
         st.html(f'<div class="flow">{t("route." + key, lang)}<b>{money(amount, lang)}</b></div>')
     if selected == case.start_account:
         st.html(f'<div class="start-hint">{t("route.start", lang)}</div>')
+    st.button(t("review.neighbors", lang), key="route_neighbors",
+              on_click=st.session_state.update,
+              kwargs={"neighbor_account": selected, "neighbor_from": "route"})
 
 
 def save_note() -> None:

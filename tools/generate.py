@@ -122,9 +122,11 @@ def split(data: Sample, case: int) -> None:
                  data.portion(part, CFG.pass_share_min), "split", case)
 
 
-def collection(data: Sample, case: int = 0) -> None:
+def collection(data: Sample, case: int = 0, *, hard: bool = False) -> None:
     """Создаёт обычный сбор либо сбор с быстрым выводом денег."""
     n = CFG.collector_min_senders + data.rng.randrange(6)
+    if hard and case:
+        n = data.rng.randint(5, 7)
     times = data.times(n, CFG.collector_in_window)
     hub = data.account()
     total = 0
@@ -135,6 +137,9 @@ def collection(data: Sample, case: int = 0) -> None:
     if case:
         pause = data.delay(CFG.collector_out_window)
         amount = data.portion(total, CFG.collector_out_share)
+    elif hard:
+        pause = timedelta(minutes=data.rng.randint(10, 120))
+        amount = total
     else:
         # Общая покупка оплачена сразу за границей окна быстрого вывода.
         pause = CFG.collector_out_window + timedelta(seconds=data.rng.randint(1, 60))
@@ -154,11 +159,12 @@ def series(data: Sample, case: int) -> None:
         data.add(when, sender, receiver, limit - delta, "struct", case)
 
 
-def payouts(data: Sample, case: int = 0) -> None:
-    """Моделирует дневную выплату зарплат или ночную рассылку."""
+def payouts(data: Sample, case: int = 0, *, hard: bool = False) -> None:
+    """Моделирует выплату зарплат или ночную рассылку."""
     sender = data.account()
     n = CFG.night_min_receivers + data.rng.randrange(6) if case else data.rng.randint(12, 30)
-    for when in data.times(n, CFG.night_window, CFG.night_start_hour if case else 12):
+    hour = CFG.night_start_hour if case else (2 if hard else 12)
+    for when in data.times(n, CFG.night_window, hour):
         amount = 100 * (data.rng.randint(30, 950) if case else data.rng.randint(1300, 5300))
         data.add(when, sender, data.account(), amount, "night" if case else "salary", case)
 
@@ -193,12 +199,66 @@ def ordinary(data: Sample, count: int) -> None:
                  amount, "purchase" if large else "payment")
 
 
-def generate(seed: int, rows: int = 1000) -> tuple[pd.DataFrame, pd.DataFrame]:
+def hard_route(data: Sample, case: int, scenario: str) -> None:
+    """Задаёт маршрут по сценарию с одной особенностью на каждое дело."""
+    rng = data.rng
+    loop = scenario in ("slow_cycle", "debt")
+    label = "debt" if not case else ("cycle" if loop else "chain")
+    start = data.start()
+    steps = 2 if scenario == "short" else 3
+    gap = timedelta(minutes=rng.randint(10, 45))
+    if scenario == "slow_cycle":
+        gap = timedelta(hours=12 * rng.randint(3, 5))
+    elif scenario == "debt":
+        gap = timedelta(hours=rng.randint(2, 18))
+    first = sender = data.account()
+    amount = 100 * rng.randint(1100, 9800)
+    for i in range(steps):
+        receiver = first if loop and i == steps - 1 else data.account()
+        data.add(start, sender, receiver, amount, label, case)
+        if i == 0 and scenario == "fee":
+            amount = amount * (100 - rng.randint(16, 25)) // 100
+        start += timedelta(minutes=rng.randint(61, 180)) if i == 0 and scenario == "pause" else gap
+        sender = receiver
+
+
+def wrong_city(data: Sample) -> None:
+    """Записывает ошибочный город для обычной покупки после мелких платежей."""
+    sender = data.account()
+    home, _ = data.accounts[sender]
+    away = data.rng.choice([city for city in CITIES if city != home])
+    when = data.start()
+    for i in range(3):
+        data.add(when - timedelta(days=i), sender, data.account(),
+                 data.rng.randint(500, 5000), "payment")
+    data.add(when + timedelta(minutes=2), sender, data.account(),
+             data.rng.randint(15000, 30000), "wrong_city", city=away)
+
+
+def hard_block(data: Sample, base: int) -> None:
+    """Заменяет три типовые схемы обходами и добавляет обычные похожие случаи."""
+    for offset, scenario in enumerate(("pause", "fee", "short", "slow_cycle"), 1):
+        hard_route(data, base + offset, scenario)
+    collection(data, base + 5, hard=True)
+    split(data, base + 6)
+    series(data, base + 7)
+    payouts(data, base + 8)
+    travel(data, base + 9)
+    payouts(data, hard=True)
+    collection(data, hard=True)
+    hard_route(data, 0, "debt")
+    wrong_city(data)
+
+
+def generate(seed: int, rows: int = 1000, hard: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Возвращает переводы и метки. chain_id связывает части кольца, образующие цепочку."""
     if rows < 1000:
         raise ValueError("At least 1000 rows are required")
     data = Sample(seed)
     for block in range(rows // 1000):
+        if hard:
+            hard_block(data, block * 9)
+            continue
         base = block * 7
         route(data, base + 1, False)
         route(data, base + 2, True)
@@ -214,9 +274,9 @@ def generate(seed: int, rows: int = 1000) -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(data.rows), pd.DataFrame(data.labels)
 
 
-def write_csv(directory: Path, seed: int, rows: int = 1000) -> None:
+def write_csv(directory: Path, seed: int, rows: int = 1000, hard: bool = False) -> None:
     """Сохраняет два CSV без перезаписи существующих файлов."""
-    transfers, labels = generate(seed, rows)
+    transfers, labels = generate(seed, rows, hard)
     directory.mkdir(parents=True, exist_ok=True)
     paths = directory / "transactions.csv", directory / "labels.csv"
     for path in paths:
@@ -232,8 +292,9 @@ def main() -> None:
     parser.add_argument("--seed", type=int, required=True)
     parser.add_argument("--rows", type=int, default=1000)
     parser.add_argument("--out", type=Path, default=Path("generated"))
+    parser.add_argument("--hard", action="store_true")
     args = parser.parse_args()
-    write_csv(args.out, args.seed, args.rows)
+    write_csv(args.out, args.seed, args.rows, args.hard)
 
 
 if __name__ == "__main__":
