@@ -3,7 +3,7 @@
 import streamlit as st
 
 from trace.i18n import FALLBACK, LANGS, t
-from ui import cases_page, data_page, route_page, theme
+from ui import cases_page, data_page, neighbors, route_page, theme
 from ui.state import navigate
 
 PAGES = {"data": data_page.render, "cases": cases_page.render, "route": route_page.render}
@@ -50,6 +50,8 @@ def main() -> None:
         with st.container(key="empty"):
             st.write(t("empty.data", lang))
             st.button(t("nav.data", lang), key="to_data", on_click=navigate, args=("data",))
+    elif section == "route" and st.session_state.get("neighbor_account") is not None:
+        neighbors.render(lang)
     else:
         PAGES[section](lang)
 

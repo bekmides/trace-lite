@@ -14,6 +14,7 @@ def navigate(section: str) -> None:
 def select_case(case: Case) -> None:
     """Начинает просмотр другого дела с полного маршрута."""
     state = st.session_state
+    state.neighbor_account = None
     if case.id != state.case_id:
         state.case_id = case.id
         state.account = case.start_account
@@ -23,7 +24,9 @@ def select_case(case: Case) -> None:
 def accept(analysis: Analysis, filename: str) -> None:
     """Заменяет рабочий набор только после успешного анализа."""
     st.session_state.update(analysis=analysis, filename=filename, errors=[],
-                            case_id=None, account=None, step=0, marks={}, notes={})
+                            case_id=None, account=None, step=0, marks={}, notes={},
+                            review_tab="cases", risk_filter="all", tx_search="",
+                            review_tx=None, review_account=None, neighbor_account=None)
     if analysis.cases:
         select_case(max(analysis.cases, key=lambda case: case.score))
 

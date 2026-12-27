@@ -9,7 +9,8 @@ from trace.i18n import msg, t
 from trace.models import Case
 from trace.score import level_of
 from ui.common import case_rows, mark_button, transaction_table
-from ui.state import current_case, navigate, select_case
+from ui import review_tables
+from ui.state import current_case, select_case
 
 
 def case_list(lang: str, selected: Case) -> None:
@@ -50,7 +51,8 @@ def details(lang: str, case: Case) -> None:
         hint, button = st.columns([2, 1], vertical_alignment="center")
         hint.html(f'{t("cases.start", lang)} <b>{escape(str(case.start_account))}</b>')
         button.button(t("cases.route", lang), key="to_route", type="primary",
-                      on_click=navigate, args=("route",))
+                      on_click=st.session_state.update,
+                      kwargs={"section": "route", "neighbor_account": None})
     st.html(f'<h2>{t("cases.rows", lang)}</h2>')
     transaction_table(case_rows(case), lang)
     with st.container(key="actions"):
@@ -61,8 +63,15 @@ def details(lang: str, case: Case) -> None:
             mark_button(lang, "normal")
 
 
-def render(lang: str) -> None:
+def cases(lang: str) -> None:
     """Показывает список и подробности выбранного дела."""
+    if not st.session_state.analysis.cases:
+        with st.container(key="empty"):
+            st.write(t("empty.cases", lang))
+            st.button(t("review.medium", lang), key="medium_transactions",
+                      on_click=st.session_state.update,
+                      kwargs={"review_tab": "transactions", "risk_filter": "medium", "tx_search": ""})
+        return
     case = current_case(lang)
     if case:
         with st.container(key="cases_page"):
@@ -71,3 +80,17 @@ def render(lang: str) -> None:
                 case_list(lang, case)
             with right, st.container(key="details"):
                 details(lang, case)
+
+
+def render(lang: str) -> None:
+    """Переключает представления, не меняя выбранное дело и его заметки."""
+    views = {"cases": cases, "transactions": review_tables.transactions,
+             "accounts": review_tables.accounts}
+    selected = st.session_state.setdefault("review_tab", "cases")
+    with st.container(key="review_tabs"):
+        for code in views:
+            label = "nav.cases" if code == "cases" else f"review.{code}"
+            st.button(t(label, lang), key=f"view_{code}",
+                      type="primary" if code == selected else "secondary",
+                      on_click=st.session_state.update, kwargs={"review_tab": code})
+    views[selected](lang)

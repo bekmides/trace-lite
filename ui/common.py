@@ -16,6 +16,13 @@ def case_rows(case: Case) -> pd.DataFrame:
     return df.set_index("transaction_id", drop=False).loc[case.tx_ids]
 
 
+def channel_name(code: str, lang: str) -> str:
+    """Переводит известные каналы, сохраняя прочие значения файла."""
+    if code in ("atm", "mobile", "card", "web"):
+        return t(f"channel.{code}", lang)
+    return str(code)
+
+
 def transaction_table(rows: pd.DataFrame, lang: str, *, preview: bool = False) -> None:
     """Показывает исходные номера счетов и локализованные поля операций."""
     labels = ("datetime", "sender", "receiver") if preview else ("when", "from", "to")
@@ -23,9 +30,7 @@ def transaction_table(rows: pd.DataFrame, lang: str, *, preview: bool = False) -
     header = "".join(f'<th>{t("col." + key, lang)}</th>' for key in columns)
     body = []
     for row in rows.itertuples(index=False):
-        channel = getattr(row, "channel", "")
-        if channel in ("atm", "mobile", "card", "web"):
-            channel = t(f"channel.{channel}", lang)
+        channel = channel_name(getattr(row, "channel", ""), lang)
         values = (row.transaction_id, f"{date(row.timestamp, lang)}, {row.timestamp:%H:%M}",
                   row.sender_account, row.receiver_account, money(row.amount, lang),
                   channel, city(getattr(row, "city", ""), lang))
