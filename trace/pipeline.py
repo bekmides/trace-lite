@@ -7,16 +7,14 @@ import pandas as pd
 from trace.config import DEFAULT, Config
 from trace.models import Analysis, Case
 from trace.rules import find_cases
-from trace.score import score_accounts, score_transactions
+from trace.score import score_accounts, score_cases, score_transactions
 
 
 def analyze(df: pd.DataFrame, cfg: Config = DEFAULT) -> Analysis:
-    """Находит схемы и считает баллы.
-
-    Пока find_cases — заглушка, в cases лежит один пример из первых строк df.
-    """
+    """Находит схемы, затем считает баллы операций, дел и счетов."""
     cases = find_cases(df, cfg)
     tx_scores = score_transactions(df, cases, cfg)
+    cases, tx_scores = score_cases(cases, tx_scores)
     account_scores = score_accounts(df, cases, tx_scores, cfg)
     return Analysis(df, cases, tx_scores, account_scores, _stats(df, cases))
 

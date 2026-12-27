@@ -37,6 +37,14 @@
   "reason.travel.move": "{before:city} және {after:city}: операциялар арасы {km} км, аралығы {span:duration}",
   "reason.travel.amount": "Сома {amount:money}, әдетте шамамен {usual:money}",
 
+  "reason.amount": "Сома {amount:money}, бұл шот әдетте шамамен {usual:money} жібереді",
+  "reason.new_receiver": "Осы файлда {account} шотына алғашқы аударым",
+  "reason.night_hour": "Операция түнгі уақытта жасалған: {start:%H:%M}",
+  "reason.young_sender": "Жіберуші шот жақында ашылған: {n} күн бұрын",
+  "reason.many_cases": "Операция бірден {n} схемаға кіреді",
+  "reason.victim": "Ақша осы шоттан схемаға кеткен ({amount:money}), иесі зардап шеккен болуы мүмкін",
+  "reason.none": "Тәуекел белгілері табылмады",
+
   "innocent.chain": "Өз шоттары арасындағы аударым немесе таныстар арқылы шұғыл есеп айырысу.",
   "innocent.cycle": "Қарызды қайтару немесе туыстар мен серіктестер арасындағы есеп айырысу.",
   "innocent.split": "Ортақ сатып алу: ақша қатысушыларға таратылып, олар бір сатушыға төлеген.",
