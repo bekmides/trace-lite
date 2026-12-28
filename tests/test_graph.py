@@ -100,6 +100,18 @@ def _check_layout(scheme: str, case: Case, nodes: dict[str, tuple[float, float]]
         assert len(set(ys[1:])) == len(xs) - 1
 
 
+@pytest.mark.parametrize("lang", LANGS)
+def test_csv_case_graphs(lang: str) -> None:
+    """Проверяет, что граф каждого из 20 дел учебного CSV содержит все счета дела."""
+    loaded = load_csv(ROOT / "data" / "transactions.csv")
+    assert loaded.df is not None, loaded.errors
+    analysis = pipeline.analyze(loaded.df)
+    assert len(analysis.cases) == 20
+    for case in analysis.cases:
+        fig = case_figure(analysis, case, lang)
+        assert set(_nodes(fig)) == set(case.roles), (case.id, case.scheme)
+
+
 @pytest.mark.parametrize("scheme", SCHEMES)
 @pytest.mark.parametrize("lang", LANGS)
 def test_case(scheme: str, lang: str, monkeypatch: pytest.MonkeyPatch) -> None:

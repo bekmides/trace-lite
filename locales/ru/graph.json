@@ -1,4 +1,6 @@
 {
+  "report.created": "Дата составления — {day:%d.%m.%Y}",
+  "report.disclaimer": "Подсказка для проверки, не доказательство нарушения",
   "graph.case_title": "{scheme}, {amount:money}",
   "graph.neighbors_title": "Связи счёта {account}",
   "graph.hint": "Стрелка показывает, куда ушли деньги. Подпись: сумма и время.",

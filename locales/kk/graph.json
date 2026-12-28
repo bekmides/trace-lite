@@ -1,4 +1,6 @@
 {
+  "report.created": "Есеп жасалған күн — {day:%d.%m.%Y}",
+  "report.disclaimer": "Тексеруге арналған кеңес, заң бұзушылықтың дәлелі емес",
   "graph.case_title": "{scheme}, {amount:money}",
   "graph.neighbors_title": "{account} шотының байланыстары",
   "graph.hint": "Көрсеткі ақшаның қайда кеткенін көрсетеді. Жазуы: сома мен уақыт.",
