@@ -8,7 +8,7 @@ import streamlit as st
 from trace.graph import case_figure
 from trace.i18n import money, t
 from trace.models import Case
-from trace.report import case_html
+from trace.report import account_csv, case_html
 from ui.common import case_rows, mark_button, transaction_table
 from ui.state import current_case
 
@@ -85,8 +85,13 @@ def save_note() -> None:
     state.notes[state.case_id] = state.case_note
 
 
+@st.fragment
 def actions(case: Case, lang: str) -> None:
-    """Сохраняет заметку и передаёт её в отчёт на выбранном языке."""
+    """Сохраняет заметку и предлагает отчёт по делу и операции выбранного счёта.
+
+    Обновляется отдельно от графа: иначе щелчок сразу после ввода заметки
+    успевает скачать отчёт без неё.
+    """
     state = st.session_state
     note = state.notes.get(case.id, "")
     state.case_note = note
@@ -95,6 +100,9 @@ def actions(case: Case, lang: str) -> None:
     st.download_button(t("route.report", lang), case_html(state.analysis, case, note, lang),
                        file_name=f"trace-{case.id}-{lang}.html", mime="text/html",
                        key="download")
+    st.download_button(t("route.csv", lang), account_csv(state.analysis, state.account, lang),
+                       file_name=f"trace-{state.account}-{lang}.csv", mime="text/csv",
+                       key="download_csv")
 
 
 def render(lang: str) -> None:
