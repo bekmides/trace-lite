@@ -13,31 +13,6 @@ from ui.common import case_rows, mark_button, transaction_table
 from ui.state import current_case
 
 
-def node(account: str, case: Case, lang: str) -> str:
-    """Подписывает узел полным номером и ролью в текущем деле."""
-    start = account == case.start_account
-    role = t("graph.start_here" if start else f"role.{case.roles[account]}", lang)
-    css = "node origin" if start else "node"
-    if account == st.session_state.account:
-        css += " selected"
-    return f'<div class="{css}"><b>{escape(str(account))}</b><span>{role}</span></div>'
-
-
-def transfers(rows: pd.DataFrame, case: Case, lang: str) -> None:
-    """Пока граф пуст, объединяет только переводы с общим концом и началом."""
-    paths = []
-    previous = None
-    for row in rows.itertuples(index=False):
-        if row.sender_account != previous:
-            paths.append(node(row.sender_account, case, lang))
-        paths[-1] += (f'<div class="edge"><b>{money(row.amount, lang)}</b>'
-                      f'<span>{row.timestamp:%H:%M}</span></div>'
-                      + node(row.receiver_account, case, lang))
-        previous = row.receiver_account
-    content = "".join(f'<div class="path">{path}</div>' for path in paths)
-    st.html(f'<div class="paths">{content}</div>')
-
-
 def advance(total: int) -> None:
     """Переходит к следующему переводу или начинает с первого."""
     st.session_state.step = st.session_state.step % total + 1
@@ -75,11 +50,8 @@ def route(rows: pd.DataFrame, case: Case, lang: str) -> None:
     title = t("graph.case_title", lang, scheme=scheme, amount=case.amount)
     st.html(f'<h1>{title}</h1><div class="muted">{t("graph.hint", lang)}</div>')
     figure = case_figure(state.analysis, case, lang, step=state.step, selected=state.account)
-    if figure.data:
-        figure.update_layout(title=None)
-        st.plotly_chart(figure, key="graph", config={"displayModeBar": False})
-    else:
-        transfers(rows.head(state.step), case, lang)
+    figure.update_layout(title=None, font_family="Golos Text, system-ui")
+    st.plotly_chart(figure, key="graph", theme=None, config={"displayModeBar": False})
     timeline(rows, lang)
     st.html(f'<h2>{t("cases.rows", lang)}</h2>')
     transaction_table(rows, lang)

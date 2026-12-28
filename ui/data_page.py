@@ -9,7 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from trace.i18n import date, money, msg, t
-from trace.load import load_csv
+from trace.load import REQUIRED, load_csv
 from trace.models import Analysis, Msg
 from trace.pipeline import analyze
 from ui.common import transaction_table
@@ -55,14 +55,15 @@ def upload() -> None:
         load(file, file.name)
 
 
-def controls(lang: str) -> None:
-    """Размещает подсказку рядом со стандартной кнопкой выбора файла."""
+def controls(lang: str, *, welcome: bool = False) -> None:
+    """Использует одни и те же кнопки до и после загрузки файла."""
     with st.container(key="upload"):
-        intro, demo, file = st.columns([3, 1, 1], vertical_alignment="center")
-        with intro:
-            if st.session_state.analysis or st.session_state.get("errors"):
-                st.html(f'<h1>{t("data.title", lang)}</h1>')
-            st.html(f'<div class="muted">{t("data.hint", lang)}</div>')
+        if welcome:
+            demo, file = st.columns(2)
+        else:
+            intro, demo, file = st.columns([3, 1, 1], vertical_alignment="center")
+            intro.html(f'<h1>{t("data.title", lang)}</h1>'
+                       f'<div class="muted">{t("data.hint", lang)}</div>')
         demo.button(t("data.demo", lang), key="open_demo", type="primary",
                     on_click=open_demo)
         # У виджета может остаться подпись предыдущего файла при открытии демо.
@@ -70,6 +71,16 @@ def controls(lang: str) -> None:
             file = file.container(key="demo_picker")
         file.file_uploader(t("data.csv", lang), type=["csv"], key="csv_file",
                            label_visibility="collapsed", on_change=upload)
+
+
+def welcome_panel(lang: str) -> None:
+    """Показывает назначение системы и точные имена колонок из загрузчика."""
+    with st.container(key="welcome"):
+        st.html(f'<h1>{t("data.title", lang)}</h1>'
+                f'<div class="muted">{t("data.intro", lang)}</div>')
+        controls(lang, welcome=True)
+        columns = "".join(f"<li>{escape(name)}</li>" for name in REQUIRED)
+        st.html(f'<h2>{t("data.required", lang)}</h2><ul>{columns}</ul>')
 
 
 def summary(lang: str) -> None:
@@ -130,10 +141,11 @@ def daily_chart(df: pd.DataFrame, lang: str) -> None:
 def render(lang: str) -> None:
     """Показывает выбор файла, итоги, распределение по дням и первые строки."""
     with st.container(key="data_page"):
-        controls(lang)
         analysis = st.session_state.analysis
         if not analysis and not st.session_state.get("errors"):
+            welcome_panel(lang)
             return
+        controls(lang)
         summary(lang)
         if not analysis or analysis.df.empty:
             return
