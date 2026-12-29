@@ -24,7 +24,7 @@ def select_case(case: Case) -> None:
 def accept(analysis: Analysis, filename: str) -> None:
     """Заменяет рабочий набор только после успешного анализа."""
     st.session_state.update(analysis=analysis, filename=filename, errors=[],
-                            case_id=None, account=None, step=0, marks={}, notes={},
+                            case_id=None, account=None, step=0, marks={}, notes={}, explanations={},
                             review_tab="cases", risk_filter="all", tx_search="",
                             review_tx=None, review_account=None, group_id=1,
                             neighbor_account=None,
