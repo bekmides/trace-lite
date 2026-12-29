@@ -177,8 +177,11 @@ h1 + .muted { margin-top: 5px; }
 .grid-heading .muted { font-size: 14px; }
 .st-key-tx_actions { max-width: 820px; }
 .st-key-tx_actions .muted { margin-top: 4px; font-size: 13px; }
-.st-key-neighbors_scroll { overflow-x: auto; }
-.st-key-neighbors_scroll > * { flex-shrink: 0; margin-inline: auto; }
+.st-key-neighbors_scroll, .st-key-group_scroll { overflow-x: auto; }
+.st-key-group_scroll { flex-shrink: 0; }
+.st-key-group_cases .stHorizontalBlock { justify-content: space-between; }
+.st-key-group_cases .stColumn:last-child { max-width: 235px; }
+:is(.st-key-neighbors_scroll, .st-key-group_scroll) > * { flex-shrink: 0; margin-inline: auto; }
 @media(max-width: 820px) {
     .st-key-review_tabs { gap: 2px; padding: 0 10px; justify-content: space-evenly; }
     .st-key-review_tabs .stButton button { padding-inline: 8px; }
