@@ -9,7 +9,7 @@ from trace.i18n import msg, t
 from trace.models import Case
 from trace.score import level_of
 from ui.common import case_rows, mark_button, transaction_table
-from ui import review_tables
+from ui import groups_page, review_tables
 from ui.state import current_case, select_case
 
 
@@ -85,7 +85,7 @@ def cases(lang: str) -> None:
 def render(lang: str) -> None:
     """Переключает представления, не меняя выбранное дело и его заметки."""
     views = {"cases": cases, "transactions": review_tables.transactions,
-             "accounts": review_tables.accounts}
+             "accounts": review_tables.accounts, "groups": groups_page.render}
     selected = st.session_state.setdefault("review_tab", "cases")
     with st.container(key="review_tabs"):
         for code in views:

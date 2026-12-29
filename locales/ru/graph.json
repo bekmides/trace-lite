@@ -1,6 +1,7 @@
 {
   "graph.case_title": "{scheme}, {amount:money}",
   "graph.neighbors_title": "Связи счёта {account}",
+  "graph.group_title": "Группа {id}",
   "graph.hint": "Стрелка показывает, куда ушли деньги. Подпись: сумма и время.",
   "graph.start_here": "Начните здесь",
   "graph.shown": "Показано {shown} из {total}",

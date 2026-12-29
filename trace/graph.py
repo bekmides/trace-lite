@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from html import escape
-from itertools import chain
+from itertools import chain, combinations
 from math import ceil, cos, hypot, pi, sin, sqrt
 
 import networkx as nx
 import pandas as pd
 import plotly.graph_objects as go
 
+from trace.groups import Group
 from trace.i18n import catalog, msg, t
 from trace.models import LEVELS, Analysis, Case, Msg
 
@@ -24,6 +25,7 @@ _PAPER = "#FFFFFF"
 _FILLS = {"low": "#EAF2FC", "medium": "#FFE3A3", "high": _START}
 _RADIUS = 39
 _NEIGHBOR = 72  # Диаметр узла на графе соседей.
+_SPACE = 125  # Между центрами узлов группы: круг и место для стрелки с наконечником.
 _ROW = 148  # Диаметр узла, две строки подписи и зазор между соседними рядами.
 
 
@@ -212,11 +214,9 @@ def case_figure(
     return fig
 
 
-def _neighborhood(analysis: Analysis, account: str, hops: int) -> nx.Graph:
-    """Находит соседей на заданной глубине, храня суммы пары по направлениям."""
+def _flow_graph(df: pd.DataFrame) -> nx.Graph:
+    """Складывает переводы каждой пары счетов отдельно по направлениям."""
     graph = nx.Graph()
-    graph.add_node(account)
-    df = analysis.df
     for a, b, amount in zip(df.sender_account, df.receiver_account, df.amount):
         if not graph.has_edge(a, b):
             graph.add_edge(a, b, amount=0, flows={})
@@ -225,12 +225,24 @@ def _neighborhood(analysis: Analysis, account: str, hops: int) -> nx.Graph:
         flow = edge["flows"].setdefault((a, b), dict(amount=0, count=0))
         flow["amount"] += amount
         flow["count"] += 1
-    distances = nx.single_source_shortest_path_length(graph, account, cutoff=hops)
-    graph = graph.subgraph(distances).copy()
-    nx.set_node_attributes(graph, distances, "hop")
+    return graph
+
+
+def _add_risk(graph: nx.Graph, analysis: Analysis) -> None:
+    """Переносит на узлы готовые баллы и уровни счетов."""
     for row in analysis.account_scores.itertuples(index=False):
         if row.account in graph:
             graph.nodes[row.account].update(score=row.risk_score, level=row.level)
+
+
+def _neighborhood(analysis: Analysis, account: str, hops: int) -> nx.Graph:
+    """Находит соседей на заданной глубине, храня суммы пары по направлениям."""
+    graph = _flow_graph(analysis.df)
+    graph.add_node(account)
+    distances = nx.single_source_shortest_path_length(graph, account, cutoff=hops)
+    graph = graph.subgraph(distances).copy()
+    nx.set_node_attributes(graph, distances, "hop")
+    _add_risk(graph, analysis)
     return graph
 
 
@@ -311,8 +323,9 @@ def _connections(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: st
         )
 
 
-def _risk_nodes(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str) -> None:
-    """Рисует по одной серии на уровень, чтобы легенда совпадала с цветами узлов."""
+def _risk_nodes(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str,
+                bold: set[str]) -> None:
+    """Рисует серию на каждый уровень риска, счета из bold обводит толстой линией."""
     for level in LEVELS:
         name = t(f"level.{level}", lang)
         accounts = [a for a in positions if graph.nodes[a]["level"] == level]
@@ -325,7 +338,7 @@ def _risk_nodes(fig: go.Figure, graph: nx.Graph, positions: Positions, lang: str
             hovertemplate="%{hovertext}<extra></extra>",
             textfont=dict(color=_PAPER if level == "high" else _INK, size=12),
             marker=dict(size=_NEIGHBOR, color=_FILLS[level], line=dict(
-                color=_BLUE, width=[4 if graph.nodes[a]["hop"] == 0 else 1 for a in accounts])),
+                color=_BLUE, width=[4 if a in bold else 1 for a in accounts])),
         )
 
 
@@ -345,5 +358,93 @@ def neighbors_figure(
     # Экран заменяет заголовок своим и берёт отсюда, сколько счетов поместилось.
     fig.update_layout(meta=dict(shown=len(visible), total=len(graph)))
     _connections(fig, visible, positions, lang)
-    _risk_nodes(fig, visible, positions, lang)
+    _risk_nodes(fig, visible, positions, lang, {account})
+    return fig
+
+
+def _spread(positions: Positions) -> Positions:
+    """Раздвигает слишком близкие узлы, пока между всеми не появится зазор."""
+    points = dict(positions)
+    # Предел нужен, чтобы экран не завис на очень большой группе.
+    for _ in range(200):
+        moved = False
+        for a, b in combinations(points, 2):
+            (x, y), (u, v) = points[a], points[b]
+            length = hypot(u - x, v - y)
+            if length >= _SPACE:
+                continue
+            # Совпавшие узлы расходятся по горизонтали, лишний пиксель гасит округление.
+            dx, dy = ((u - x) / length, (v - y) / length) if length else (1, 0)
+            push = (_SPACE - length) / 2 + 1
+            points[a] = x - dx * push, y - dy * push
+            points[b] = u + dx * push, v + dy * push
+            moved = True
+        if not moved:
+            return points
+    # Если предела не хватило, зазор даёт общее увеличение.
+    closest = min(hypot(p[0] - q[0], p[1] - q[1]) for p, q in combinations(points.values(), 2))
+    scale = max(1, _SPACE / max(closest, 1))
+    return {a: (x * scale, y * scale) for a, (x, y) in points.items()}
+
+
+def _covered(graph: nx.Graph, positions: Positions) -> int:
+    """Считает, сколько раз линия перевода проходит под чужим узлом."""
+    count = 0
+    for a, b in graph.edges:
+        (x, y), (u, v) = positions[a], positions[b]
+        dx, dy = u - x, v - y
+        for other, (p, q) in positions.items():
+            if other in (a, b) or a == b:
+                continue
+            share = min(1, max(0, ((p - x) * dx + (q - y) * dy) / (dx * dx + dy * dy)))
+            count += hypot(x + share * dx - p, y + share * dy - q) < _NEIGHBOR / 2 + 3
+    return count
+
+
+def _crossings(graph: nx.Graph, positions: Positions) -> int:
+    """Считает пересечения линий, у которых нет общего счёта."""
+    def side(a: str, b: str, c: str) -> bool:
+        """Показывает, с какой стороны от линии ab лежит узел c."""
+        (x, y), (u, v), (p, q) = positions[a], positions[b], positions[c]
+        return (u - x) * (q - y) > (v - y) * (p - x)
+
+    return sum(side(a, b, c) != side(a, b, d) and side(c, d, a) != side(c, d, b)
+               for (a, b), (c, d) in combinations(graph.edges, 2) if len({a, b, c, d}) == 4)
+
+
+def _group_positions(graph: nx.Graph) -> Positions:
+    """Выбирает самую понятную из нескольких раскладок с постоянными начальными числами."""
+    best: tuple[tuple[int, int], Positions] | None = None
+    # Большую группу раскладываем реже: проверка линий на ней заметно дольше.
+    for seed in range(max(1, min(40, 1200 // len(graph)))):
+        layout = nx.spring_layout(graph, seed=seed, weight=None, iterations=400,
+                                  scale=_SPACE * sqrt(len(graph)) / 1.2)
+        positions = _spread({a: (float(x), float(y)) for a, (x, y) in layout.items()})
+        rank = _covered(graph, positions), _crossings(graph, positions)
+        if best is None or rank < best[0]:
+            best = rank, positions
+        if rank == (0, 0):
+            break
+    return best[1]
+
+
+def group_figure(analysis: Analysis, group: Group, lang: str) -> go.Figure:
+    """Показывает переводы из дел группы, общие счета выделены толстой обводкой."""
+    df = analysis.df
+    flows = _flow_graph(df[df.transaction_id.isin(group.tx_ids)])
+    # Порядок узлов и линий влияет на раскладку, поэтому не зависит от порядка строк.
+    graph = nx.Graph()
+    graph.add_nodes_from(group.accounts)
+    graph.add_edges_from((a, b, flows.edges[a, b]) for a, b in sorted(tuple(sorted(e)) for e in flows.edges))
+    _add_risk(graph, analysis)
+    positions = _group_positions(graph)
+    title = t("graph.group_title", lang, id=group.id)
+    fig = _canvas(f"<b>{title}</b>", list(positions.values()), legend=True)
+    # Поля уже, чем у маршрута: сбоку от узлов нет подписей. Легенда видна без прокрутки.
+    left, right = fig.layout.xaxis.range
+    trim = min(65, (fig.layout.width - 840) / 2)
+    fig.update_layout(width=fig.layout.width - 2 * trim, xaxis_range=[left + trim, right - trim],
+                      legend=dict(x=0, xanchor="left"))
+    _connections(fig, graph, positions, lang)
+    _risk_nodes(fig, graph, positions, lang, set(group.shared))
     return fig
