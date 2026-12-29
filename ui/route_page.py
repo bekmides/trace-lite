@@ -5,6 +5,7 @@ from html import escape
 import pandas as pd
 import streamlit as st
 
+from trace.assistant import explain, facts
 from trace.graph import case_figure
 from trace.i18n import money, t
 from trace.models import Case
@@ -79,6 +80,27 @@ def accounts(rows: pd.DataFrame, case: Case, lang: str) -> None:
               kwargs={"neighbor_account": selected, "neighbor_from": "route"})
 
 
+@st.fragment
+def explanation(case: Case, lang: str) -> None:
+    """Объясняет выбранный счёт и подписывает, кто написал текст.
+
+    Обновляется отдельно, чтобы ожидание модели не перерисовывало граф.
+    """
+    state = st.session_state
+    # Один счёт бывает в нескольких делах, и объяснения там разные.
+    key = (case.id, state.account, lang)
+    saved = state.setdefault("explanations", {})
+    pressed = st.button(t("explain.button", lang), key="explain")
+    # Справку без ИИ можно запросить снова: вдруг Ollama уже запустили.
+    if pressed and not (key in saved and saved[key].by_ai):
+        with st.spinner(t("explain.wait", lang)):
+            saved[key] = explain(facts(state.analysis, case, state.account, lang), lang)
+    if key in saved:
+        text = escape(saved[key].text).replace("\n", "<br>")
+        source = t("explain.by_ai" if saved[key].by_ai else "explain.by_rules", lang)
+        st.html(f'<div class="start-hint">{text}</div><div class="muted">{escape(source)}</div>')
+
+
 def save_note() -> None:
     """Сохраняет заметку отдельно от поля ввода."""
     state = st.session_state
@@ -116,4 +138,5 @@ def render(lang: str) -> None:
                 route(rows, case, lang)
             with right, st.container(key="account_panel"):
                 accounts(rows, case, lang)
+                explanation(case, lang)
                 actions(case, lang)
